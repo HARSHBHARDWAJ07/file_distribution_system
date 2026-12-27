@@ -1,10 +1,11 @@
 const Redis = require('ioredis');
 
+const { redisUrl } = require('@cloudstore/http-utils');
 const { createLogger } = require('@cloudstore/logger');
 
 const logger = createLogger('auth-service');
 // Few retries: with Redis down, answer with an error in seconds, not a long hang.
-const redis = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: 2 });
+const redis = new Redis(redisUrl(process.env.REDIS_URL), { maxRetriesPerRequest: 2 });
 redis.on('error', err => logger.warn({ err: err.message }, 'redis error'));
 
 const REFRESH_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days

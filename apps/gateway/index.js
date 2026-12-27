@@ -1,5 +1,5 @@
 const { createLogger } = require('@cloudstore/logger');
-const { requireEnv, logProcessErrors } = require('@cloudstore/http-utils');
+const { requireEnv, redisUrl, logProcessErrors } = require('@cloudstore/http-utils');
 
 const logger = createLogger('gateway');
 logProcessErrors(logger);
@@ -16,7 +16,7 @@ const PORT = process.env.PORT || 4000;
 // can fail open immediately rather than hang requests.
 let rateLimitStore;
 if (process.env.REDIS_URL) {
-  const redis = new Redis(process.env.REDIS_URL, {
+  const redis = new Redis(redisUrl(process.env.REDIS_URL), {
     enableOfflineQueue: false,
     maxRetriesPerRequest: 1,
     commandTimeout: 1000,

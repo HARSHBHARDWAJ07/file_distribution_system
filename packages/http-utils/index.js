@@ -143,6 +143,12 @@ function requireEnv(names) {
   }
 }
 
+// Upstash only speaks TLS and silently drops a plain redis:// connection, yet
+// its console also shows redis:// URLs. Use TLS for its hosts either way.
+function redisUrl(url) {
+  return /^redis:\/\/([^/]*@)?[^/@]+\.upstash\.io(:\d+)?(\/|$)/i.test(url) ? url.replace(/^redis:/i, 'rediss:') : url;
+}
+
 // A stray rejection is a bug worth seeing; an uncaught exception leaves the
 // process in an unknown state, so log it and exit for the host to restart.
 function logProcessErrors(logger) {
@@ -162,6 +168,7 @@ module.exports = {
   errorHandler,
   readiness,
   requireEnv,
+  redisUrl,
   logProcessErrors,
   REQUEST_ID_HEADER,
 };

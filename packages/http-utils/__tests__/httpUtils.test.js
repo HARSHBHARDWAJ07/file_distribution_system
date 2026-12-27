@@ -2,7 +2,7 @@ const express = require('express');
 const request = require('supertest');
 const pino = require('pino');
 const {
-  AppError, asyncHandler, requestId, requestLogger, notFound, errorHandler, readiness, requireEnv,
+  AppError, asyncHandler, requestId, requestLogger, notFound, errorHandler, readiness, requireEnv, redisUrl,
 } = require('..');
 
 // A logger whose output we can read back.
@@ -173,4 +173,14 @@ describe('readiness', () => {
     await request(app).get('/ready');
     expect(check).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('redisUrl', () => {
+  it.each([
+    ['redis://default:pw@some-db-1.upstash.io:6379', 'rediss://default:pw@some-db-1.upstash.io:6379'],
+    ['rediss://default:pw@some-db-1.upstash.io:6379', 'rediss://default:pw@some-db-1.upstash.io:6379'],
+    ['redis://redis:6379', 'redis://redis:6379'],
+    ['redis://localhost:6379', 'redis://localhost:6379'],
+    ['redis://x.upstash.io.example.com:6379', 'redis://x.upstash.io.example.com:6379'],
+  ])('%s -> %s', (given, expected) => expect(redisUrl(given)).toBe(expected));
 });
