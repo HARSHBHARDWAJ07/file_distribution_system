@@ -1,6 +1,8 @@
 const express = require('express');
 const { ok } = require('@cloudstore/shared-types');
-const { asyncHandler, requestId, requestLogger, notFound, errorHandler } = require('@cloudstore/http-utils');
+const { asyncHandler, requestId, requestLogger, notFound, errorHandler, readiness } = require('@cloudstore/http-utils');
+const { pool } = require('./lib/db');
+const storage = require('./lib/storage');
 const { requireInternal } = require('./middleware/requireInternal');
 const { initUpload } = require('./routes/initUpload');
 const { completeUpload } = require('./routes/completeUpload');
@@ -22,6 +24,11 @@ function createApp({ logger, internalToken }) {
   app.get('/health', (req, res) => {
     res.json(ok({ status: 'healthy' }));
   });
+
+  app.get('/ready', asyncHandler(readiness({
+    postgres: () => pool.query('SELECT 1 FROM files LIMIT 1'), // the table too: an empty new database isn't ready
+    storage: () => storage.getObjectSize('readiness-probe'), // missing object = null = reachable; bad keys throw
+  })));
 
   // Everything below is reachable only through the gateway.
   app.use(requireInternal(internalToken));

@@ -27,3 +27,9 @@ CREATE TABLE IF NOT EXISTS upload_parts (
   uploaded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (file_id, part_number)
 );
+
+-- Supabase serves the public schema over its own REST API. With row security on
+-- and no policies, that API returns nothing; the services connect as the owner,
+-- which row security doesn't restrict.
+ALTER TABLE files ENABLE ROW LEVEL SECURITY;
+ALTER TABLE upload_parts ENABLE ROW LEVEL SECURITY;

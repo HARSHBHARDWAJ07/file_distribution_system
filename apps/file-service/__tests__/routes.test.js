@@ -371,3 +371,13 @@ describe('abort and delete', () => {
     expect(db.files.has(fileId)).toBe(true);
   });
 });
+
+describe('GET /ready', () => {
+  it('needs no internal token and reports a storage failure', async () => {
+    pool.query.mockResolvedValue({ rows: [] });
+    storage.getObjectSize.mockRejectedValueOnce(new Error('AccessDenied'));
+    const res = await request(createApp({ logger: createLogger('file-test'), internalToken: TOKEN })).get('/ready');
+    expect(res.status).toBe(503);
+    expect(res.body.error.dependencies).toEqual({ postgres: 'up', storage: 'down' });
+  });
+});

@@ -2,7 +2,7 @@ const express = require('express');
 const request = require('supertest');
 const pino = require('pino');
 const {
-  AppError, asyncHandler, requestId, requestLogger, notFound, errorHandler, requireEnv,
+  AppError, asyncHandler, requestId, requestLogger, notFound, errorHandler, readiness, requireEnv,
 } = require('..');
 
 // A logger whose output we can read back.
@@ -142,5 +142,35 @@ describe('requireEnv', () => {
   it('passes when everything is set', () => {
     process.env.CS_TEST_D = 'x';
     expect(() => requireEnv(['CS_TEST_D'])).not.toThrow();
+  });
+});
+
+describe('readiness', () => {
+  const get = checks => request(appWith(a => a.get('/ready', asyncHandler(readiness(checks, { timeoutMs: 50 }))))).get('/ready');
+
+  it('is 200 when every dependency answers', async () => {
+    const res = await get({ postgres: async () => {} });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ status: 'ready', dependencies: { postgres: 'up' } });
+  });
+
+  it('is 503 naming what is down, without leaking why', async () => {
+    const res = await get({
+      postgres: async () => { throw new Error('tenant postgres.secret-ref not found'); },
+      redis: () => new Promise(() => {}), // hangs
+      storage: async () => {},
+    });
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe('NOT_READY');
+    expect(res.body.error.dependencies).toEqual({ postgres: 'down', redis: 'down', storage: 'up' });
+    expect(res.text).not.toContain('secret-ref');
+  });
+
+  it('reuses a recent result instead of re-checking on every request', async () => {
+    const check = jest.fn(async () => {});
+    const app = appWith(a => a.get('/ready', asyncHandler(readiness({ check }))));
+    await request(app).get('/ready');
+    await request(app).get('/ready');
+    expect(check).toHaveBeenCalledTimes(1);
   });
 });

@@ -14,6 +14,8 @@
     "dev:gateway": "npm run dev --workspace=apps/gateway",
     "dev:files": "npm run dev --workspace=apps/file-service",
     "dev:worker": "npm run dev --workspace=apps/worker",
+    "db:migrate": "node scripts/migrate.js",
+    "smoke": "node scripts/smoke.mjs",
     "lint": "echo \"(placeholder) no linter configured yet\" && exit 0",
     "test": "npm test --workspaces --if-present",
     "test:integration": "jest --testPathPattern integration && node --test packages/queue/integration/queue.test.cjs"

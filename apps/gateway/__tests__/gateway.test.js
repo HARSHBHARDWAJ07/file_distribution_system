@@ -325,3 +325,18 @@ describe('perimeter', () => {
     expect(res.headers['x-powered-by']).toBeUndefined();
   });
 });
+
+describe('GET /ready', () => {
+  it('is 200 when both services are ready', async () => {
+    const res = await request(app).get('/ready');
+    expect(res.status).toBe(200);
+    expect(seen.path).toBe('/ready');
+  });
+
+  it('is 503 when a service is not', async () => {
+    reply = (req, res) => res.status(503).json({ success: false, error: { code: 'NOT_READY' } });
+    const res = await request(app).get('/ready');
+    expect(res.status).toBe(503);
+    expect(res.body.error.dependencies).toEqual({ 'auth-service': 'down', 'file-service': 'down' });
+  });
+});

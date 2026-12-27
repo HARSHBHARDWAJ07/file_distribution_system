@@ -1,6 +1,8 @@
 const express = require('express');
 const { ok } = require('@cloudstore/shared-types');
-const { asyncHandler, requestId, requestLogger, notFound, errorHandler } = require('@cloudstore/http-utils');
+const { asyncHandler, requestId, requestLogger, notFound, errorHandler, readiness } = require('@cloudstore/http-utils');
+const { pool } = require('./lib/db');
+const { redis } = require('./lib/redis');
 const { signup } = require('./routes/signup');
 const { login } = require('./routes/login');
 const { refresh } = require('./routes/refresh');
@@ -26,6 +28,11 @@ function createApp({ logger }) {
   app.get('/health', (req, res) => {
     res.json(ok({ status: 'healthy' }));
   });
+
+  app.get('/ready', asyncHandler(readiness({
+    postgres: () => pool.query('SELECT 1 FROM users LIMIT 1'), // the table too: an empty new database isn't ready
+    redis: () => redis.ping(),
+  })));
 
   app.post('/signup', asyncHandler(signup));
   app.post('/login', asyncHandler(login));

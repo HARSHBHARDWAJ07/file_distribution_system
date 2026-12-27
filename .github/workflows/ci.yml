@@ -44,3 +44,27 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:integration
+
+  # The whole system in containers, every API route called for real: uploads
+  # to storage, the worker's thumbnail, downloads, deletes.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: docker compose up -d --build
+      - name: Wait until ready
+        run: timeout 90 bash -c 'until curl -sf localhost:4000/ready; do sleep 2; done'
+      - name: Migrations are safe to re-run
+        run: npm ci --workspace=apps/file-service && npm run db:migrate
+        env:
+          DATABASE_URL: postgres://cloudstore:cloudstore@localhost:5432/cloudstore
+      - run: node scripts/smoke.mjs http://localhost:4000
+        env:
+          WORKER_WAIT_SECONDS: 60
+      - if: failure()
+        run: docker compose logs --tail 80

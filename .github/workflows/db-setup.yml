@@ -1,0 +1,20 @@
+name: Database setup
+# Creates or updates the production tables, using the DATABASE_URL secret.
+# Run it once after pointing that secret at a new database:
+#   gh workflow run db-setup.yml
+on: workflow_dispatch
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --workspace=apps/file-service
+      - run: npm run db:migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

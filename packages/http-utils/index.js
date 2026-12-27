@@ -4,7 +4,7 @@
 // the error handler must come last).
 const crypto = require('crypto');
 const pinoHttp = require('pino-http');
-const { fail } = require('@cloudstore/shared-types');
+const { ok, fail } = require('@cloudstore/shared-types');
 
 // An error the client is allowed to see: an expected failure (400, 404, 409,
 // 429...) with a code it can act on. Anything that isn't an AppError is a bug
@@ -95,6 +95,45 @@ function errorHandler(logger) {
   };
 }
 
+// GET /ready: can this service reach what it depends on? /health only says the
+// process is up, and stays green while the database is gone. Names and up/down
+// only: this is public, so error details go to the log. Results are reused for
+// a few seconds so hitting it can't be used to load the dependencies.
+function readiness(checks, { timeoutMs = 5000, cacheMs = 5000 } = {}) {
+  let cached = null; // { at, result: Promise }
+
+  async function runCheck(name, check, log) {
+    let timer;
+    try {
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`no answer in ${timeoutMs}ms`)), timeoutMs);
+      });
+      await Promise.race([check(), timeout]);
+      return [name, 'up'];
+    } catch (err) {
+      log.error({ err, dependency: name }, 'readiness check failed');
+      return [name, 'down'];
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return async (req, res) => {
+    if (!cached || Date.now() - cached.at >= cacheMs) {
+      cached = {
+        at: Date.now(),
+        result: Promise.all(Object.entries(checks).map(([name, check]) => runCheck(name, check, req.log))),
+      };
+    }
+    const dependencies = Object.fromEntries(await cached.result);
+    const ready = Object.values(dependencies).every(state => state === 'up');
+    if (ready) return res.json(ok({ status: 'ready', dependencies }));
+    const body = fail('NOT_READY', 'a dependency is unavailable');
+    Object.assign(body.error, { requestId: req.id, dependencies });
+    return res.status(503).json(body);
+  };
+}
+
 // Fail at boot, listing everything missing, instead of cryptically per request
 // (a missing JWT_SECRET otherwise shows up as "invalid token" for everyone).
 function requireEnv(names) {
@@ -121,6 +160,7 @@ module.exports = {
   requestLogger,
   notFound,
   errorHandler,
+  readiness,
   requireEnv,
   logProcessErrors,
   REQUEST_ID_HEADER,

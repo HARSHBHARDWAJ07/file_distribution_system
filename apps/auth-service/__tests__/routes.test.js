@@ -10,6 +10,7 @@ jest.mock('../lib/redis', () => {
   const tokens = new Set();
   return {
     tokens,
+    redis: { ping: jest.fn(async () => 'PONG') },
     storeRefreshToken: jest.fn(async (u, t) => { tokens.add(`${u}:${t}`); }),
     revokeRefreshToken: jest.fn(async (u, t) => tokens.delete(`${u}:${t}`)), // like DEL: true once
   };
@@ -145,4 +146,22 @@ it('answers malformed JSON with a 400 envelope', async () => {
   const res = await request(app).post('/login').set('Content-Type', 'application/json').send('{"email":');
   expect(res.status).toBe(400);
   expect(res.body.error.code).toBe('INVALID_JSON');
+});
+
+describe('when a dependency is down', () => {
+  it('a database outage during refresh does not use up the refresh token', async () => {
+    await signup({ email: 'a@test.dev', password: 'password123' });
+    const { refreshToken } = (await login({ email: 'a@test.dev', password: 'password123' })).body.data;
+    pool.query.mockRejectedValueOnce(new Error('db down'));
+    expect((await request(app).post('/refresh').send({ refreshToken })).status).toBe(500);
+    expect((await request(app).post('/refresh').send({ refreshToken })).status).toBe(200);
+  });
+
+  it('/ready is 503 while /health stays 200', async () => {
+    pool.query.mockRejectedValue(new Error('db down'));
+    const res = await request(app).get('/ready');
+    expect(res.status).toBe(503);
+    expect(res.body.error.dependencies).toEqual({ postgres: 'down', redis: 'up' });
+    expect((await request(app).get('/health')).status).toBe(200);
+  });
 });

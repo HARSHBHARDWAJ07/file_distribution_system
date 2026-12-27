@@ -8,3 +8,8 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 CREATE INDEX IF NOT EXISTS idx_users_email ON users (email);
+
+-- Supabase serves the public schema over its own REST API. With row security on
+-- and no policies, that API returns nothing; the services connect as the owner,
+-- which row security doesn't restrict.
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;

@@ -2,7 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const { ok, INTERNAL_TOKEN_HEADER } = require('@cloudstore/shared-types');
 const {
-  AppError, requestId, requestLogger, notFound, errorHandler, REQUEST_ID_HEADER,
+  AppError, requestId, requestLogger, notFound, errorHandler, readiness, asyncHandler, REQUEST_ID_HEADER,
 } = require('@cloudstore/http-utils');
 const { validateUuid, validatePartNumber, validateListQuery } = require('@cloudstore/validation');
 const { requireAuth } = require('./middleware/requireAuth');
@@ -113,6 +113,17 @@ function createApp({
   app.get('/health', (req, res) => {
     res.json(ok({ status: 'gateway healthy' }));
   });
+
+  // The one URL that says whether the whole system works. It also wakes
+  // sleeping free-tier services, hence the full upstream timeout.
+  const upstreamReady = baseUrl => async () => {
+    const res = await fetch(`${baseUrl}/ready`, { signal: AbortSignal.timeout(upstreamTimeoutMs) });
+    if (!res.ok) throw new Error(`answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  };
+  app.get('/ready', asyncHandler(readiness({
+    'auth-service': upstreamReady(authServiceUrl),
+    'file-service': upstreamReady(fileServiceUrl),
+  }, { timeoutMs: upstreamTimeoutMs + 1000 })));
 
   app.get('/api/auth/ping', toAuth('/ping'));
   app.post('/api/auth/signup', authLimiter, toAuth('/signup'));
